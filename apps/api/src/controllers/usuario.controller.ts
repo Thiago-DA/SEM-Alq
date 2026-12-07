@@ -1,19 +1,19 @@
 import { Request, Response, NextFunction } from 'express';
-import { ApiResponse, CreateUsuarioDTO, UsuarioDTO, UpdateUsuarioDTO} from '../dtos';
+import { ApiResponse, CreateUsuarioDTO, RegistroPendienteConfirmacionDTO, UpdateUsuarioDTO} from '../dtos';
 import { usuarioService } from '../services/usuario.service';
 import { AuthenticatedUser } from '../gateway/middlewares/auth.middleware';
 
 export class UsuarioController {
   async registrar(
     req: Request<unknown, unknown, CreateUsuarioDTO>,
-    res: Response<ApiResponse<UsuarioDTO>>,
+    res: Response<ApiResponse<RegistroPendienteConfirmacionDTO>>,
     next: NextFunction
   ): Promise<void> {
     try {
       const usuario = await usuarioService.registrar(req.body);
       res.status(201).json({
         success: true,
-        message: 'Usuario registrado exitosamente.',
+        message: 'Te enviamos un correo para confirmar tu dirección. El enlace vence dentro de 24 horas.',
         data: usuario
       });
     } catch (error) {

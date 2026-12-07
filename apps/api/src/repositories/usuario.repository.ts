@@ -1,13 +1,19 @@
 import { CreateUsuarioDTO, RolDTO, UsuarioDTO, UpdateUsuarioDTO } from '../dtos';
 import { getSupabaseAdmin } from '../config/supabase';
 
-const ROL_LOCATARIO_ID = 0;
-
 export interface IUsuarioRepository {
-  create(data: CreateUsuarioDTO): Promise<UsuarioDTO>;
+  createPending(data: CreateUsuarioDTO): Promise<RegistroPendienteCreado>;
+  deletePending(authUserId: string): Promise<void>;
   findByAuthUserId(authUserId: string): Promise<UsuarioDTO | null>;
   getRolesByUsuarioId(usuarioId: number): Promise<RolDTO[]>;
   updateByAuthUserId(authUserId: string, data: UpdateUsuarioDTO): Promise<UsuarioDTO>;
+}
+
+export interface RegistroPendienteCreado {
+  authUserId: string;
+  confirmationLink: string;
+  usuario: UsuarioDTO;
+  venceEn: string;
 }
 
 export class UsuarioRepository implements IUsuarioRepository {
@@ -119,62 +125,100 @@ export class UsuarioRepository implements IUsuarioRepository {
     return (roles ?? []) as RolDTO[];
   }
 
-  async create(data: CreateUsuarioDTO): Promise<UsuarioDTO> {
+  async createPending(data: CreateUsuarioDTO): Promise<RegistroPendienteCreado> {
     const supabase = getSupabaseAdmin();
-    const { data: authData, error: authError } = await supabase.auth.admin.createUser({
+    const webUrl = (process.env.WEB_URL || 'http://localhost:3001').replace(/\/$/, '');
+    const { data: authData, error: authError } = await supabase.auth.admin.generateLink({
+      type: 'signup',
       email: data.email,
       password: data.contraseña,
-      email_confirm: true,
-      user_metadata: {
-        nombre: data.nombre,
-        apellido: data.apellido,
-        numero_documento: data.numero_documento,
-        telefono: data.telefono,
-        fecha_nacimiento: data.fecha_nacimiento
+      options: {
+        redirectTo: `${webUrl}/login`,
+        data: {
+          nombre: data.nombre,
+          apellido: data.apellido,
+          numero_documento: data.numero_documento,
+          telefono: data.telefono,
+          fecha_nacimiento: data.fecha_nacimiento
+        }
       }
     });
 
-    if (authError || !authData.user) {
-      const error = new Error(authError?.message || 'No se pudo crear el usuario en Supabase Auth.');
-      (error as any).statusCode = authError?.status === 422 ? 409 : 400;
+    if (authError || !authData.user || !authData.properties.action_link) {
+      const emailDuplicado = authError?.code === 'email_exists' || authError?.status === 422;
+      const error = new Error(
+        emailDuplicado ? 'Ya existe una cuenta con ese correo.' : 'No se pudo iniciar el registro.'
+      );
+      (error as any).statusCode = emailDuplicado ? 409 : 502;
+      if (emailDuplicado) (error as any).codigo = 'EMAIL_DUPLICADO';
       throw error;
     }
 
     const authUserId = authData.user.id;
-    const { data: usuario, error: usuarioError } = await supabase
-      .from('usuario')
-      .insert({
-        auth_user_id: authUserId,
-        nombre: data.nombre,
-        apellido: data.apellido,
-        email: data.email,
-        numero_documento: data.numero_documento,
-        telefono: data.telefono,
-        fecha_nacimiento: data.fecha_nacimiento
-      })
-      .select('id, nombre, apellido, email, numero_documento, telefono, fecha_nacimiento')
-      .single();
+    const { data: usuarioPendiente, error: usuarioError } = await supabase.rpc(
+      'crear_usuario_pendiente_confirmacion',
+      {
+        p_auth_user_id: authUserId,
+        p_nombre: data.nombre,
+        p_apellido: data.apellido,
+        p_email: data.email,
+        p_numero_documento: data.numero_documento,
+        p_telefono: data.telefono,
+        p_fecha_nacimiento: data.fecha_nacimiento
+      }
+    );
 
-    if (usuarioError || !usuario) {
-      await supabase.auth.admin.deleteUser(authUserId);
-      const error = new Error(usuarioError?.message || 'No se pudo guardar el perfil del usuario.');
-      (error as any).statusCode = usuarioError?.code === '23505' ? 409 : 400;
+    if (usuarioError || !usuarioPendiente) {
+      const { error: rollbackError } = await supabase.auth.admin.deleteUser(authUserId);
+      if (rollbackError) console.error('[US-19] No se pudo revertir la identidad Auth pendiente.');
+
+      const textoError = `${usuarioError?.message ?? ''} ${usuarioError?.details ?? ''}`;
+      const dniDuplicado = usuarioError?.code === '23505' && /numero_documento/i.test(textoError);
+      const duplicado = usuarioError?.code === '23505';
+      const error = new Error(
+        dniDuplicado
+          ? 'El número de documento ya está registrado.'
+          : duplicado
+            ? 'Ya existe una cuenta con esos datos.'
+            : 'No se pudo guardar el registro pendiente.'
+      );
+      (error as any).statusCode = duplicado ? 409 : 500;
+      if (dniDuplicado) (error as any).codigo = 'DNI_DUPLICADO';
+      else if (duplicado) (error as any).codigo = 'EMAIL_DUPLICADO';
       throw error;
     }
 
-    const { error: rolError } = await supabase
-      .from('usuario_x_rol')
-      .insert({ id_usuario: usuario.id, id_rol: ROL_LOCATARIO_ID });
+    const pendiente = usuarioPendiente as UsuarioDTO & { vence_en: string };
+    return {
+      authUserId,
+      confirmationLink: authData.properties.action_link,
+      usuario: {
+        id: pendiente.id,
+        nombre: pendiente.nombre,
+        apellido: pendiente.apellido,
+        email: pendiente.email,
+        numero_documento: pendiente.numero_documento,
+        telefono: pendiente.telefono,
+        fecha_nacimiento: pendiente.fecha_nacimiento
+      },
+      venceEn: pendiente.vence_en
+    };
+  }
 
-    if (rolError) {
-      await supabase.from('usuario').delete().eq('id', usuario.id);
-      await supabase.auth.admin.deleteUser(authUserId);
-      const error = new Error(rolError.message || 'No se pudo asignar el rol inicial al usuario.');
-      (error as any).statusCode = 400;
+  async deletePending(authUserId: string): Promise<void> {
+    const supabase = getSupabaseAdmin();
+    const { error: profileError } = await supabase.rpc(
+      'eliminar_usuario_pendiente_confirmacion',
+      { p_auth_user_id: authUserId }
+    );
+    const { error: authError } = await supabase.auth.admin.deleteUser(authUserId);
+
+    if (profileError || authError) {
+      console.error('[US-19] No se pudo completar la limpieza del registro pendiente.');
+      const error = new Error('No se pudo limpiar el registro pendiente.');
+      (error as any).statusCode = 500;
       throw error;
     }
-
-    return usuario as UsuarioDTO;
   }
 }
 

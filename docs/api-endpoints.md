@@ -80,11 +80,12 @@ La generación PDF no forma parte del backend de US-29. El bootstrap `npm run se
 | Supabase Auth `signInWithPassword` | — (SDK, clave publicable) | conectado | US-39 | `auth.service#login` | `{ email, password }` | Sesión en cookies `sb-*` (la maneja `@supabase/ssr`) |
 | Supabase Auth `signOut` | sesión | conectado | US-39 | `auth.service#logout` | — | — |
 | `GET /usuarios/me` | Bearer | conectado | US-39 | `usuarios.service#getUsuarioActual` (y `useAuth().refrescarUsuario` después de publicar) | — | `{ id, nombre, apellido, email, numero_documento, telefono, fecha_nacimiento, roles: string[] }` (la sesión, `usuarioMeToSesion`, usa solo `id, nombre, apellido, email, roles`; el perfil usa todo, ver "Perfil"). Propuesto: una cuenta locadora devuelve `["locador", "locatario"]` |
-| `POST /registrar-usuario` | **sin token** | conectado | US-19 | `auth.service#registrarUsuario` | `{ nombre, apellido, email, contraseña, confirmar_contraseña, telefono, numero_documento, fecha_nacimiento, acepta_terminos }` (sin `rol`) | `Usuario` (`id, nombre, apellido, email, numero_documento, telefono, fecha_nacimiento`) → `registroResponseToSesion` |
+| `POST /registrar-usuario` | **sin token** | implementado en API; integración front pendiente | US-19 | `usuario.service#registrar` | `{ nombre, apellido, email, contraseña, confirmar_contraseña, telefono, numero_documento, fecha_nacimiento, acepta_terminos }` (sin `rol`) | `{ email, vence_en }`; identidad Auth no confirmada, enlace enviado por Resend |
 | `GET /usuarios/me/contextos` | Bearer | pendiente (propuesto) | US-39 (cambio de rol) | `panel.service#getResumenRoles` | — | `ResumenContextoRol[]` (hoy se arma en el front) |
 
 Notas:
 
+- **US-19:** Supabase Auth debe tener `Confirm email` habilitado y `Email OTP expiration` configurado en **86400 segundos** (por defecto, los enlaces vencen en una hora). `WEB_URL/login` debe estar en la lista de Redirect URLs. La respuesta del API es `{ email, vence_en }`; el front todavía debe reemplazar el login automático por el estado de confirmación.
 - **Login:** no hay `POST /auth/login` ni `/auth/logout` en `apps/api` (decisión de backend). Las
   credenciales inválidas de Supabase (400 `invalid_credentials`) se muestran con el mensaje genérico
   de US-39.

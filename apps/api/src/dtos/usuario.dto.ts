@@ -6,6 +6,12 @@ export interface BloqueoIdentidadDTO {
   estado: 'vigente' | 'pendiente_firma';
 }
 
+/** Resultado público del registro: la cuenta aún requiere confirmar el email. */
+export interface RegistroPendienteConfirmacionDTO {
+  email: string;
+  vence_en: string;
+}
+
 /** Perfil que devuelven `GET` y `PATCH /usuarios/me`: el usuario más el bloqueo de identidad. */
 export type PerfilUsuarioDTO = Usuario & { bloqueo_identidad: BloqueoIdentidadDTO | null };
 

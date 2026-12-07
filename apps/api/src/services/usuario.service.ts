@@ -1,15 +1,17 @@
-import { CreateUsuarioDTO, UsuarioDTO, UpdateUsuarioDTO} from '../dtos';
+import { CreateUsuarioDTO, RegistroPendienteConfirmacionDTO, UsuarioDTO, UpdateUsuarioDTO} from '../dtos';
 import type { PerfilUsuarioDTO } from '../dtos/usuario.dto';
 import { IUsuarioRepository, usuarioRepository } from '../repositories/usuario.repository';
 import {IContratoRepository,contratoRepository} from '../repositories/contrato.repository';
+import { IRegistroEmailService, registroEmailService } from './registro-email.service';
 
 export class UsuarioService {
   constructor(
     private readonly repository: IUsuarioRepository = usuarioRepository,
-    private readonly contratos: IContratoRepository = contratoRepository
+    private readonly contratos: IContratoRepository = contratoRepository,
+    private readonly registroEmail: IRegistroEmailService = registroEmailService
   ) {}
 
-  async registrar(data: CreateUsuarioDTO): Promise<UsuarioDTO> {
+  async registrar(data: CreateUsuarioDTO): Promise<RegistroPendienteConfirmacionDTO> {
     const requiredFields: Array<keyof CreateUsuarioDTO> = [
       'nombre',
       'apellido',
@@ -30,7 +32,8 @@ export class UsuarioService {
     }
 
     
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
+    const email = data.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       const error = new Error('El email no tiene un formato válido.');
       (error as any).statusCode = 400;
       throw error;
@@ -56,10 +59,36 @@ export class UsuarioService {
       throw error;
     }
 
-    return this.repository.create({
+    const registro = await this.repository.createPending({
       ...data,
-      email: data.email.trim().toLowerCase()
+      email
     });
+
+    try {
+      await this.registroEmail.enviarConfirmacion({
+        email: registro.usuario.email,
+        nombre: registro.usuario.nombre,
+        confirmationLink: registro.confirmationLink
+      });
+    } catch {
+      try {
+        await this.repository.deletePending(registro.authUserId);
+      } catch {
+        console.error('[US-19] Falló la compensación del alta luego de un error de email.');
+      }
+
+      console.error('[US-19] Falló el envío del correo de confirmación.');
+      const error = new Error(
+        'No pudimos enviar el correo de confirmación. Intentá registrarte nuevamente.'
+      );
+      (error as any).statusCode = 502;
+      throw error;
+    }
+
+    return {
+      email: registro.usuario.email,
+      vence_en: registro.venceEn
+    };
   }
 
   /**

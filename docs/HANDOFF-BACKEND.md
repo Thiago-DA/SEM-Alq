@@ -172,7 +172,7 @@ faltan datos o una parte (ver sección 7); **pendiente** = no existe o el front 
 |---|---|---|
 | Supabase Auth `signInWithPassword` / `signOut` | `/login`, UserMenu | **Conectado** |
 | `GET /usuarios/me` | Sesión (login y recarga) | **Conectado** |
-| `POST /registrar-usuario` | `/registro` | **Conectado** (sin `rol`: el back registra locatario) |
+| `POST /registrar-usuario` | `/registro` | **API actualizada para confirmación por email** (el front todavía asume login inmediato; requiere adaptar el flujo) |
 | `GET /inmuebles/disponibles` | `/buscar`, landing | **Conectado**: desde ce677a4 (29/09) filtra, ordena y pagina (probado el 06/10). La landing pide `limit=6`; `/buscar` todavía trae todas y filtra en el cliente (sección 7). Tarda 7–10 s |
 | `GET /inmuebles/disponibles/:id` | `/propiedad/[id]` (US-41) | **Conectado** (09/10, revisado contra la base real): la usa `getPropiedad`, con `Authorization` si hay sesión (la ruta lo ignora). Todavía le faltan dueño, estado, condiciones, medios de pago y si el usuario ya la solicitó: esas secciones no se muestran (sección 7, US-41) |
 | `GET /mis-alquileres` | `/panel/propiedades`, filtro "Propiedad" de `/panel/reportes`; **puente** del detalle y la edición del locador (US-03, US-04) | **Parcial**: desde el 29/09 trae locatario, próximo ajuste y si tiene reclamos sin resolver (el front los suma en el próximo PR); siguen faltando pagos y fecha de alta |

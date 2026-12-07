@@ -7,7 +7,7 @@ const router = Router();
  * @openapi
  * /api/v1/registrar-usuario:
  *   post:
- *     summary: Registrar un usuario como locatario
+ *     summary: Iniciar el registro y enviar confirmación de correo
  *     tags:
  *       - Usuarios
  *     requestBody:
@@ -52,11 +52,31 @@ const router = Router();
  *                 type: boolean
  *     responses:
  *       201:
- *         description: Usuario registrado
+ *         description: Registro pendiente; se envió un enlace de confirmación con vencimiento a las 24 horas
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 message:
+ *                   type: string
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     email:
+ *                       type: string
+ *                       format: email
+ *                     vence_en:
+ *                       type: string
+ *                       format: date-time
  *       400:
  *         description: Datos inválidos
  *       409:
  *         description: Email o documento ya registrado
+ *       502:
+ *         description: No se pudo generar el enlace o enviar el correo de confirmación
  */
 router.post(
   '/',
