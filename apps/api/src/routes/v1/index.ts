@@ -20,6 +20,7 @@ import reportesCobrosRoutes from './reportes-cobros.routes';
 import reportesUsoRoutes from './reportes-uso.routes';
 import eventosUsoRoutes from './eventos-uso.routes';
 import tareasRoutes from './tareas.routes';
+import verificacionesRoutes from './verificaciones.routes';
 
 const v1Router = Router();
 
@@ -46,5 +47,6 @@ v1Router.use('/reportes/cobros', reportesCobrosRoutes);
 v1Router.use('/admin/reportes', reportesUsoRoutes);
 v1Router.use('/eventos/uso', eventosUsoRoutes);
 v1Router.use('/tareas', tareasRoutes);
+v1Router.use('/verificaciones', verificacionesRoutes);
 
 export default v1Router;

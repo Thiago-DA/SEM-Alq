@@ -86,6 +86,9 @@ PDF"), como el reporte de cobros. El bootstrap `npm run seed:admin:local --works
 | Supabase Auth `signOut` | sesión | conectado | US-39 | `auth.service#logout` | — | — |
 | `GET /usuarios/me` | Bearer | conectado | US-39 | `usuarios.service#getUsuarioActual` (y `useAuth().refrescarUsuario` después de publicar) | — | `{ id, nombre, apellido, email, numero_documento, telefono, fecha_nacimiento, roles: string[] }` (la sesión, `usuarioMeToSesion`, usa solo `id, nombre, apellido, email, roles`; el perfil usa todo, ver "Perfil"). Propuesto: una cuenta locadora devuelve `["locador", "locatario"]` |
 | `POST /registrar-usuario` | **sin token** | conectado | US-19 | `auth.service#registrarUsuario` | `{ nombre, apellido, email, contraseña, confirmar_contraseña, telefono, numero_documento, fecha_nacimiento, acepta_terminos }` (sin `rol`) | `Usuario` (`id, nombre, apellido, email, numero_documento, telefono, fecha_nacimiento`) → `registroResponseToSesion` |
+| `GET /verificaciones/identidad` | Bearer (locador o locatario) | **implementado** en el back; falta el front | US-45 | — | — | `{ estado: sin_acreditar \| pendiente \| aprobada \| rechazada, motivo_rechazo, fecha_envio, fecha_resolucion }` |
+| `POST /verificaciones/identidad/url-subida` | Bearer (locador o locatario) | **implementado** en el back; falta el front | US-45 | — | `{ formato: jpg \| png }` | `{ path, token, url_firmada, tamano_maximo_bytes }` |
+| `POST /verificaciones/identidad` | Bearer (locador o locatario) | **implementado** en el back; falta el front | US-45 | — | `{ frente: { path, nombre }, dorso: { path, nombre } }` | Igual que el `GET`. 201 el primer envío, 200 después de un rechazo |
 | `GET /usuarios/me/contextos` | Bearer | pendiente (propuesto) | US-39 (cambio de rol) | `panel.service#getResumenRoles` | — | `ResumenContextoRol[]` (hoy se arma en el front) |
 
 Notas:
@@ -98,6 +101,10 @@ Notas:
   mergear. Errores: 400 con el mensaje de la validación; **409** si el mail ya existe
   (Supabase Auth) o si el DNI ya existe (índice único `uq_usuario_numero_documento`). El back crea
   la cuenta confirmada: el front inicia sesión solo después del 201.
+- **Verificación de identidad (US-45):** las fotos van directo al bucket privado `documentos-verificacion`
+  y la API nunca las devuelve al usuario. 409 con `codigo`: `IDENTIDAD_EN_REVISION`,
+  `IDENTIDAD_YA_ACREDITADA` o `PERFIL_INCOMPLETO`; 413 si una foto supera los 5 MB; 403 para el
+  administrador. Paso a paso en [`indicaciones_front_verificacion.md`](indicaciones_front_verificacion.md).
 - **`/usuarios/me`:** 401 sin token o con token inválido. Desde `feature/consultar_usuario` el perfil
   sale de la fila de `usuario` (`usuarioService.obtenerMiPerfil`, por `authUserId`) y, si no existe,
   responde **404** "No se encontró el perfil del usuario autenticado." (lo mapea el `apiClient`).

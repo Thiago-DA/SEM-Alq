@@ -39,3 +39,4 @@ export * from './solicitud.dto';
 export * from './mensaje.dto';
 export * from './reclamo.dto';
 export * from './notificacion.dto';
+export * from './verificacion.dto';
